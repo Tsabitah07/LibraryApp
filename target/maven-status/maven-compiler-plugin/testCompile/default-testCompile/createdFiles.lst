@@ -1,0 +1,4 @@
+com\library\model\MemberTest.class
+com\library\model\LoanTest.class
+com\library\service\LibraryServiceTest.class
+com\library\model\BookTest.class

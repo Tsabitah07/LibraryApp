@@ -1,0 +1,320 @@
+@startuml LibraryApp_ClassDiagram
+skinparam backgroundColor #FFFFFF
+skinparam classBackgroundColor #F5F6FA
+skinparam classBorderColor #4A6FA5
+skinparam classHeaderBackgroundColor #78B9B5
+skinparam classFontColor #1A1A2E
+skinparam classHeaderFontColor #FFFFFF
+skinparam arrowColor #4A6FA5
+skinparam arrowThickness 1.2
+skinparam stereotypeCBackgroundColor #E8F0FE
+skinparam stereotypeABackgroundColor #E8F0FE
+skinparam stereotypeIBackgroundColor #E0F4EE
+skinparam noteBorderColor #AAAACC
+skinparam noteBackgroundColor #F8F9FF
+skinparam linetype ortho
+skinparam packageStyle rectangle
+skinparam shadowing false
+
+title Library Management System — Class Diagram
+
+' ─────────────────── INTERFACES ───────────────────
+
+package "model" {
+
+  interface Persistable <<interface>> {
+    + getId() : int
+    + setId(id : int) : void
+  }
+
+  abstract class BaseEntity {
+    # id : int
+    # createdAt : String
+    --
+    + getId() : int
+    + setId(id : int) : void
+    + getCreatedAt() : String
+    + setCreatedAt(val : String) : void
+    + {abstract} getDisplayName() : String
+    + toString() : String
+  }
+
+  class Book {
+    - title : String
+    - author : String
+    - isbn : String
+    - year : int
+    - category : String
+    - available : boolean
+    --
+    + getDisplayName() : String
+    + getAvailabilityStatus() : String
+    + isAvailable() : boolean
+    + setAvailable(val : boolean) : void
+    ' ... getters & setters
+  }
+
+  class Member {
+    - name : String
+    - email : String
+    - phone : String
+    - memberType : MemberType
+    --
+    + getDisplayName() : String
+    ' ... getters & setters
+  }
+
+  enum MemberType {
+    STUDENT
+    TEACHER
+    PUBLIC
+    --
+    + getLabel() : String
+  }
+
+  class Loan {
+    - bookId : int
+    - memberId : int
+    - loanDate : LocalDate
+    - dueDate : LocalDate
+    - returnDate : LocalDate
+    - status : LoanStatus
+    - bookTitle : String
+    - memberName : String
+    --
+    + getDisplayName() : String
+    + isOverdue() : boolean
+    ' ... getters & setters
+  }
+
+  enum LoanStatus {
+    ACTIVE
+    RETURNED
+    OVERDUE
+    --
+    + getLabel() : String
+  }
+
+}
+
+' ─────────────────── OBSERVER PATTERN ───────────────────
+
+package "observer" {
+
+  interface LibraryObserver <<interface>> {
+    + onDataChanged(eventType : String, message : String) : void
+  }
+
+  interface Observable <<interface>> {
+    + addObserver(observer : LibraryObserver) : void
+    + removeObserver(observer : LibraryObserver) : void
+    + notifyObservers(eventType : String, message : String) : void
+  }
+
+}
+
+' ─────────────────── DAO LAYER ───────────────────
+
+package "dao" {
+
+  interface GenericDAO<T> <<interface>> {
+    + save(entity : T) : void
+    + update(entity : T) : void
+    + delete(id : int) : void
+    + findById(id : int) : Optional<T>
+    + findAll() : List<T>
+  }
+
+  class BookDAO {
+    - conn : Connection
+    --
+    + save(book : Book) : void
+    + update(book : Book) : void
+    + delete(id : int) : void
+    + findById(id : int) : Optional<Book>
+    + findAll() : List<Book>
+    + search(keyword : String) : List<Book>
+    - mapRow(rs : ResultSet) : Book
+  }
+
+  class MemberDAO {
+    - conn : Connection
+    --
+    + save(member : Member) : void
+    + update(member : Member) : void
+    + delete(id : int) : void
+    + findById(id : int) : Optional<Member>
+    + findAll() : List<Member>
+    - mapRow(rs : ResultSet) : Member
+  }
+
+  class LoanDAO {
+    - conn : Connection
+    --
+    + save(loan : Loan) : void
+    + update(loan : Loan) : void
+    + delete(id : int) : void
+    + findById(id : int) : Optional<Loan>
+    + findAll() : List<Loan>
+    + findActiveByMember(memberId : int) : List<Loan>
+    - mapRow(rs : ResultSet) : Loan
+  }
+
+}
+
+' ─────────────────── SERVICE LAYER ───────────────────
+
+package "service" {
+
+  class LibraryService {
+    - bookDAO : BookDAO
+    - memberDAO : MemberDAO
+    - loanDAO : LoanDAO
+    - observers : List<LibraryObserver>
+    --
+    + getAllBooks() : List<Book>
+    + searchBooks(keyword : String) : List<Book>
+    + addBook(book : Book) : void
+    + updateBook(book : Book) : void
+    + deleteBook(id : int) : void
+    + getAllMembers() : List<Member>
+    + addMember(member : Member) : void
+    + updateMember(member : Member) : void
+    + deleteMember(id : int) : void
+    + getAllLoans() : List<Loan>
+    + borrowBook(bookId : int, memberId : int) : String
+    + returnBook(loanId : int) : String
+    + countBooks() : int
+    + countMembers() : int
+    + countActiveLoans() : int
+  }
+
+}
+
+' ─────────────────── UTIL ───────────────────
+
+package "util" {
+
+  class DatabaseManager <<singleton>> {
+    - {static} instance : DatabaseManager
+    - connection : Connection
+    - DB_URL : String = "jdbc:sqlite:library.db"
+    --
+    - DatabaseManager()
+    + {static} getInstance() : DatabaseManager
+    + getConnection() : Connection
+    + close() : void
+    - initializeDatabase() : void
+    - seedSampleData() : void
+  }
+
+}
+
+' ─────────────────── UI LAYER ───────────────────
+
+package "ui" {
+
+  class MainApp {
+    - libraryService : LibraryService
+    - statusLabel : Label
+    --
+    + start(stage : Stage) : void
+    - createHeader() : HBox
+    + {static} main(args : String[]) : void
+  }
+
+  class DashboardPane {
+    - service : LibraryService
+    - bookCountLabel : Label
+    - memberCountLabel : Label
+    - loanCountLabel : Label
+    - recentLoansBox : VBox
+    --
+    + onDataChanged(eventType : String, message : String) : void
+    - buildUI() : void
+    - refresh() : void
+    - createStatCard(...) : VBox
+  }
+
+  class BookPane {
+    - service : LibraryService
+    - tableView : TableView<Book>
+    - bookList : ObservableList<Book>
+    - searchField : TextField
+    --
+    + onDataChanged(eventType : String, message : String) : void
+    - buildUI() : void
+    - handleAdd() : void
+    - handleUpdate() : void
+    - handleDelete() : void
+    - loadData() : void
+  }
+
+  class MemberPane {
+    - service : LibraryService
+    - tableView : TableView<Member>
+    - memberList : ObservableList<Member>
+    --
+    + onDataChanged(eventType : String, message : String) : void
+    - buildUI() : void
+    - loadData() : void
+  }
+
+  class LoanPane {
+    - service : LibraryService
+    - tableView : TableView<Loan>
+    - loanList : ObservableList<Loan>
+    - bookCombo : ComboBox<Book>
+    - memberCombo : ComboBox<Member>
+    --
+    + onDataChanged(eventType : String, message : String) : void
+    - buildUI() : void
+    - loadData() : void
+    - refreshCombos() : void
+  }
+
+}
+
+' ─────────────────── RELATIONSHIPS ───────────────────
+
+' Inheritance / Implementation
+Persistable       <|.. BaseEntity         : implements
+BaseEntity        <|-- Book               : extends
+BaseEntity        <|-- Member             : extends
+BaseEntity        <|-- Loan               : extends
+
+Observable        <|.. LibraryService     : implements
+LibraryObserver   <|.. DashboardPane      : implements
+LibraryObserver   <|.. BookPane           : implements
+LibraryObserver   <|.. MemberPane         : implements
+LibraryObserver   <|.. LoanPane           : implements
+
+GenericDAO        <|.. BookDAO            : implements
+GenericDAO        <|.. MemberDAO          : implements
+GenericDAO        <|.. LoanDAO            : implements
+
+' Composition / Dependency
+Member            +-- MemberType          : contains
+Loan              +-- LoanStatus          : contains
+
+LibraryService    o-- BookDAO             : uses
+LibraryService    o-- MemberDAO           : uses
+LibraryService    o-- LoanDAO             : uses
+LibraryService    o-- LibraryObserver     : notifies
+
+BookDAO           ..> DatabaseManager     : uses
+MemberDAO         ..> DatabaseManager     : uses
+LoanDAO           ..> DatabaseManager     : uses
+
+MainApp           --> LibraryService      : creates
+MainApp           --> DashboardPane       : creates
+MainApp           --> BookPane            : creates
+MainApp           --> MemberPane          : creates
+MainApp           --> LoanPane            : creates
+
+DashboardPane     --> LibraryService      : uses
+BookPane          --> LibraryService      : uses
+MemberPane        --> LibraryService      : uses
+LoanPane          --> LibraryService      : uses
+
+@enduml

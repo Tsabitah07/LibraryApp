@@ -1,0 +1,136 @@
+@startuml LibraryApp_SequenceDiagram
+skinparam backgroundColor #FFFFFF
+skinparam sequenceArrowThickness 1.5
+skinparam sequenceArrowColor #4A6FA5
+skinparam sequenceLifeLineBorderColor #4A6FA5
+skinparam sequenceLifeLineBackgroundColor #EEF2FA
+skinparam participantBackgroundColor #2C5F9E
+skinparam participantFontColor #FFFFFF
+skinparam participantBorderColor #1A3A6E
+skinparam participantFontSize 13
+skinparam actorBackgroundColor #F5F6FA
+skinparam actorBorderColor #4A6FA5
+skinparam actorFontColor #1A1A2E
+skinparam noteBackgroundColor #FFF8E7
+skinparam noteBorderColor #E0C050
+skinparam dividerBackgroundColor #E8EFF8
+skinparam groupBorderColor #4A6FA5
+skinparam groupBodyBackgroundColor #F0F5FF
+skinparam shadowing false
+skinparam roundcorner 8
+
+title Library Management System — Sequence Diagram\n(Borrow Book & Return Book)
+
+actor       "User"            as User
+participant "LoanPane\n(UI)"  as UI      #2C5F9E
+participant "LibraryService\n(Facade)"  as SVC     #533483
+participant "BookDAO"         as BDAO    #C05A00
+participant "LoanDAO"         as LDAO    #C05A00
+participant "Observer\n(Dashboard/Panes)" as OBS #0F6E56
+
+== Borrow Book ==
+
+User  ->  UI   : clicks "Pinjam"\n(bookCombo, memberCombo selected)
+activate UI
+
+UI    ->  SVC  : borrowBook(bookId, memberId)
+activate SVC
+
+SVC   ->  BDAO : findById(bookId)
+activate BDAO
+BDAO  --> SVC  : Optional<Book>
+deactivate BDAO
+
+alt book not found
+    SVC --> UI : "Buku tidak ditemukan."
+else book not available
+    SVC --> UI : "Buku sedang dipinjam."
+else book is available
+    note right of SVC
+        Business Rule:
+        Create new Loan(bookId, memberId)
+        dueDate = today + 7 days
+        status  = ACTIVE
+    end note
+
+    SVC   ->  LDAO : save(newLoan)
+    activate LDAO
+    LDAO  --> SVC  : (sets loan.id from DB)
+    deactivate LDAO
+
+    SVC   ->  BDAO : update(book.available = false)
+    activate BDAO
+    BDAO  --> SVC  : OK
+    deactivate BDAO
+
+    SVC   ->  OBS  : notifyObservers("BOOK_BORROWED", message)
+    activate OBS
+    note right of OBS
+        All registered observers
+        (DashboardPane, BookPane, LoanPane)
+        call Platform.runLater → refresh UI
+    end note
+    OBS   --> SVC  : (async)
+    deactivate OBS
+
+    SVC   --> UI  : "Berhasil! Batas pengembalian: {dueDate}"
+end
+
+UI    ->  User : showAlert(result)
+deactivate UI
+deactivate SVC
+
+|||
+
+== Return Book ==
+
+User  ->  UI  : selects loan row,\nclicks "Kembalikan"
+activate UI
+
+UI    ->  SVC : returnBook(loanId)
+activate SVC
+
+SVC   ->  LDAO : findById(loanId)
+activate LDAO
+LDAO  --> SVC  : Optional<Loan>
+deactivate LDAO
+
+alt loan not found
+    SVC --> UI : "Data peminjaman tidak ditemukan."
+else already returned
+    SVC --> UI : "Buku sudah dikembalikan sebelumnya."
+else loan is ACTIVE
+    note right of SVC
+        Update Loan:
+        returnDate = today
+        status     = RETURNED
+    end note
+
+    SVC   ->  LDAO : update(loan)
+    activate LDAO
+    LDAO  --> SVC  : OK
+    deactivate LDAO
+
+    SVC   ->  BDAO : findById(loan.bookId)
+    activate BDAO
+    BDAO  --> SVC  : Optional<Book>
+    deactivate BDAO
+
+    SVC   ->  BDAO : update(book.available = true)
+    activate BDAO
+    BDAO  --> SVC  : OK
+    deactivate BDAO
+
+    SVC   ->  OBS  : notifyObservers("BOOK_RETURNED", message)
+    activate OBS
+    OBS   --> SVC  : (async)
+    deactivate OBS
+
+    SVC   --> UI  : "Buku berhasil dikembalikan!"
+end
+
+UI    ->  User : showAlert(result)
+deactivate UI
+deactivate SVC
+
+@enduml
